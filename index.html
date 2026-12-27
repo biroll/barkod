@@ -379,4 +379,18 @@ $('f').onchange=async()=>{
 };
 draw();
 }
-</script><script>if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').then(()=>navigator.serviceWorker.ready).then(()=>{const m=document.getElementById('msg');if(!m.textContent)m.textContent='İnternetsiz kullanıma hazır.'}).catch(()=>{});</script></body></html>
+</script><script>
+if('serviceWorker' in navigator){
+  const sw=navigator.serviceWorker,el=i=>document.getElementById(i),had=!!sw.controller;let done=false;
+  // Yeni sürüm inince sayfayı yenile; o sırada iş yapılıyorsa bölme, sadece haber ver
+  sw.addEventListener('controllerchange',()=>{
+    if(!had||done)return;done=true;
+    if(!el('f').disabled&&el('scan').hidden&&!el('t').value&&!el('msg').textContent.includes('Fotoğraf'))location.reload();
+    else if(!el('f').disabled)el('msg').textContent+='\nYeni sürüm hazır, uygulamayı kapatıp aç.';
+  });
+  sw.register('sw.js',{updateViaCache:'none'}).then(r=>{
+    document.addEventListener('visibilitychange',()=>{if(!document.hidden)r.update().catch(()=>{})});
+    return sw.ready;
+  }).then(()=>{if(!el('msg').textContent)el('msg').textContent='İnternetsiz kullanıma hazır.'}).catch(()=>{});
+}
+</script></body></html>
