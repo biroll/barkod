@@ -33,7 +33,7 @@ li.ok .go{color:var(--mut);text-decoration:line-through}li small{color:var(--mut
 #code{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center}
 #num{font:600 24px/1.4 system-ui;font-variant-numeric:tabular-nums;margin:10px 0 0}
 </style></head><body>
-<header><div class="in"><span id="ver">v1.8</span><h1>Toplu Barkod Oluşturma - Okutma</h1>
+<header><div class="in"><span id="ver">v1.9</span><h1>Toplu Barkod Oluşturma - Okutma</h1>
 <div class="two"><div><input id="f" type="file" accept="image/*" multiple><label class="btn" id="pick" for="f" style="width:100%">Fotoğraf seç</label></div><button class="main" id="start">Okutmaya başla</button></div>
 <p id="msg" role="status"></p></div></header>
 <main class="in"><div class="bar"><form id="add"><input type="text" id="t" inputmode="numeric" aria-label="Barkod numarası" placeholder="Numara yaz ya da yapıştır"><button>Ekle</button></form>
@@ -351,8 +351,13 @@ async function readPhoto(w,file){
   await pass(0,0,1,1,big,'6');await pass(0,0,1,1,big,'11');await pass(.05,.22,.6,.7,1500,'11');
   for(const y of [.25,.45,.65])await pass(.12,y,.45,.28,1100,'11',true);
   // Aynı satırdaki okumaları birleştir, çoğunluğu al
-  const near=.012,group=()=>{const r=[];for(const k of [...codes].sort((a,b)=>a.Y-b.Y)){const g=r.find(g=>Math.abs(g.Y-k.Y)<near);if(g){g.v[k.c]=(g.v[k.c]||0)+1}else r.push({Y:k.Y,X:k.X,v:{[k.c]:1}})}return r.map(g=>({Y:g.Y,X:g.X,c:Object.entries(g.v).sort((a,b)=>b[1]-a[1])[0][0]}))};
-  const med=a=>[...a].sort((x,y)=>x-y)[a.length>>1];
+  // Ürün kodu sütunundan gelen ya da 868/869 ile başlamayıp az görülen sayı barkod sayılmaz
+  const near=.012,med=a=>[...a].sort((x,y)=>x-y)[a.length>>1],tr=c=>/^86[89]/.test(c);
+  const group=()=>{
+    const base=codes.filter(k=>tr(k.c)),mx=med((base.length?base:codes).map(k=>k.X)),r=[];
+    for(const k of codes.filter(k=>Math.abs(k.X-mx)<.09).sort((a,b)=>a.Y-b.Y)){const g=r.find(g=>Math.abs(g.Y-k.Y)<near);if(g)g.v[k.c]=(g.v[k.c]||0)+1;else r.push({Y:k.Y,X:k.X,v:{[k.c]:1}})}
+    return r.map(g=>{const[c,n]=Object.entries(g.v).sort((a,b)=>b[1]-a[1])[0];return{Y:g.Y,X:g.X,c,n}}).filter(g=>tr(g.c)||g.n>2);
+  };
   const missing=()=>{
     const rows=group(),miss=[];
     const mx=rows.length?med(rows.map(r=>r.X)):.35,free=Y=>!rows.some(r=>Math.abs(r.Y-Y)<near)&&!miss.some(r=>Math.abs(r.Y-Y)<near);
