@@ -274,18 +274,29 @@ function draw(){
   $('start').disabled=!items.length;$('start').classList.toggle('main',!!items.length);$('pick').classList.toggle('main',!items.length);
   $('start').textContent=items.length&&!left?'Baştan okut':left?`Okut (${left} kaldı)`:'Okut';
 }
+// busy: fotoğraflar okunuyor, waiting: hazır barkodlar bitti, yenisi bekleniyor
+let busy=false,waiting=false;
 function show(){
-  const x=items[cur];$('pos').textContent=`${cur+1} / ${items.length}${x.ok?' (okundu)':''}`;
-  $('code').innerHTML=svg(x.c)+`<p id="num">${x.c}</p>`;$('prev').disabled=!cur;
-  $('next').textContent=cur===items.length-1?'Okundu, bitir':'Okundu, sonraki';
+  const x=items[cur];
+  $('next').disabled=waiting;$('prev').disabled=!waiting&&!cur;
+  if(waiting){$('pos').textContent=`${items.length} barkod okundu`;$('code').innerHTML='<p id="num" role="status"></p>';$('num').textContent='Sıradaki fotoğraf okunuyor, barkod gelince burada açılacak.';$('num').style.cssText='text-align:center;padding:0 24px';$('next').textContent='Bekleniyor';return}
+  $('pos').textContent=`${cur+1} / ${items.length}${busy?' (yenileri geliyor)':''}${x.ok?' (okundu)':''}`;
+  $('code').innerHTML=svg(x.c)+`<p id="num">${x.c}</p>`;
+  $('next').textContent=cur===items.length-1&&!busy?'Okundu, bitir':'Okundu, sonraki';
+}
+function refresh(){
+  if($('scan').hidden)return;
+  if(waiting&&cur<items.length-1){waiting=false;cur++}
+  if(waiting&&!busy){close();return}
+  show();
 }
 let lock=null;
 function open(i){cur=i;$('scan').hidden=false;show();$('next').focus();navigator.wakeLock?.request('screen').then(l=>{lock=l;if($('scan').hidden)l.release()}).catch(()=>{})}
-function close(){$('scan').hidden=true;lock?.release().catch(()=>{});lock=null;draw()}
-function add(codes){const have=new Set(items.map(x=>x.c));let n=0;for(const c of codes)if(!have.has(c)){have.add(c);items.push({c,ok:false});n++}if(n){undo=null;$('clear').textContent='Listeyi temizle'}draw();return n}
+function close(){waiting=false;$('scan').hidden=true;lock?.release().catch(()=>{});lock=null;draw()}
+function add(codes){const have=new Set(items.map(x=>x.c));let n=0;for(const c of codes)if(!have.has(c)){have.add(c);items.push({c,ok:false});n++}if(n){undo=null;$('clear').textContent='Listeyi temizle'}draw();if(n)refresh();return n}
 $('start').onclick=()=>{let i=items.findIndex(x=>!x.ok);if(i<0){items.forEach(x=>x.ok=false);i=0}open(i)};
-$('next').onclick=()=>{items[cur].ok=true;draw();if(cur<items.length-1){cur++;show()}else{close();const l=items.filter(x=>!x.ok).length;say(l?`${l} barkod okutulmadı.`:'Hepsi okutuldu.')}};
-$('prev').onclick=()=>{if(cur){cur--;show()}};
+$('next').onclick=()=>{items[cur].ok=true;draw();if(cur<items.length-1){cur++;show()}else if(busy){waiting=true;show()}else{close();const l=items.filter(x=>!x.ok).length;const m=$('msg').textContent;say((l?`${l} barkod okutulmadı.`:'Hepsi okutuldu.')+(/DİKKAT|açılamadı/.test(m)?'\n'+m:''))}};
+$('prev').onclick=()=>{if(waiting){waiting=false;show()}else if(cur){cur--;show()}};
 $('close').onclick=close;
 addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('scan').hidden)close()});
 addEventListener('resize',()=>{if(!$('scan').hidden)show();else if(all)draw()});
@@ -361,7 +372,7 @@ async function readPhoto(w,file){
 }
 $('f').onchange=async()=>{
   const files=[...$('f').files];$('f').value='';if(!files.length)return;
-  $('f').disabled=true;const out=[];let fresh=0,rows=0,bad=0;
+  $('f').disabled=busy=true;const out=[];let fresh=0,rows=0,bad=0;
   try{
     say('Okuyucu hazırlanıyor. İlk seferde biraz sürebilir.');const w=await getWorker();
     for(const [i,f] of files.entries()){
@@ -375,7 +386,7 @@ $('f').onchange=async()=>{
     }
     say(`${rows} satır okundu, ${fresh} yeni barkod eklendi.${bad?` ${bad} fotoğrafı kontrol et: tekrar çek ya da numarayı elle ekle.`:''}\n${out.join('\n')}`);
   }catch(e){say(`Fotoğraf okuma açılamadı (${e.message||e}). Numarayı elle ekleyebilirsin.`)}
-  $('f').disabled=false;
+  $('f').disabled=busy=false;refresh();
 };
 draw();
 }
