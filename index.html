@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="tr"><head><meta charset="utf-8">
-<title>Toplu barkod okutma</title>
+<title>Toplu Barkod Oluşturma - Okutma</title>
 <link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon.png"><link rel="icon" href="icon.png"><meta name="apple-mobile-web-app-title" content="Barkod"><meta name="theme-color" content="#173a7a">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <style>
@@ -13,7 +13,7 @@ button,.btn{font:600 16px/1.2 system-ui,sans-serif;min-height:48px;padding:12px 
 button:disabled{opacity:.45}[hidden]{display:none!important}
 .in{max-width:760px;margin:auto;padding:0 16px}
 header{background:var(--top);color:#fff;padding:22px 0}
-h1{font-size:32px;line-height:1.05;margin:0 0 6px}header p{margin:0 0 16px}
+h1{font-size:28px;line-height:1.15;margin:0 0 18px;text-wrap:balance}#msg:empty{display:none}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 header .btn,header button{border-color:#ffffff80}header .main{background:var(--act);color:#101a30;border-color:var(--act)}
 #f{position:absolute;opacity:0;width:1px;height:1px}
@@ -33,8 +33,8 @@ li.ok .go{color:var(--mut);text-decoration:line-through}li small{color:var(--mut
 #code{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center}
 #num{font:600 24px/1.4 system-ui;font-variant-numeric:tabular-nums;margin:10px 0 0}
 </style></head><body>
-<header><div class="in"><h1>Toplu barkod okutma</h1><p>Ekranın fotoğraflarını seç, numaralar barkoda dönsün.</p>
-<div class="two"><div><input id="f" type="file" accept="image/*" multiple><label class="btn" for="f" style="width:100%">Fotoğraf seç</label></div><button class="main" id="start">Okutmaya başla</button></div>
+<header><div class="in"><h1>Toplu Barkod Oluşturma - Okutma</h1>
+<div class="two"><div><input id="f" type="file" accept="image/*" multiple><label class="btn" id="pick" for="f" style="width:100%">Fotoğraf seç</label></div><button class="main" id="start">Okutmaya başla</button></div>
 <p id="msg" role="status"></p></div></header>
 <main class="in"><div class="bar"><form id="add"><input type="text" id="t" inputmode="numeric" aria-label="Barkod numarası" placeholder="Numara yaz ya da yapıştır"><button>Ekle</button></form>
 <label class="tur">Barkod türü <select id="type"><option value="c128">Code 128 (13 hane)</option><option value="gs1">GS1-128, (01) önekli</option><option value="ean13">EAN-13</option></select></label><button id="view" aria-pressed="true">Barkodları gizle</button><button id="copy">Tümünü kopyala</button><button id="reset">İşaretleri sıfırla</button><button id="clear">Listeyi temizle</button></div>
@@ -271,7 +271,7 @@ function draw(){
   $('list').innerHTML=items.map((x,i)=>`<li class="${x.ok?'ok':''}"><span class="n">${i+1}</span><button class="go" data-i="${i}">${x.c}</button><small>${x.ok?'okundu':''}</small><button data-d="${i}" aria-label="${x.c} sil">Sil</button>${all?`<button class="bc" data-k="${i}" aria-label="${x.c} okundu işaretini değiştir">${svg(x.c,3,110)}</button>`:''}</li>`).join('');
   $('view').textContent=all?'Barkodları gizle':'Barkodları göster';$('view').setAttribute('aria-pressed',all);
   const left=items.filter(x=>!x.ok).length;
-  $('start').disabled=!items.length;
+  $('start').disabled=!items.length;$('start').classList.toggle('main',!!items.length);$('pick').classList.toggle('main',!items.length);
   $('start').textContent=items.length&&!left?'Baştan okut':left?`Okut (${left} kaldı)`:'Okut';
 }
 function show(){
