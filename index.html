@@ -13,7 +13,7 @@ button,.btn{font:600 16px/1.2 system-ui,sans-serif;min-height:48px;padding:12px 
 button:disabled{opacity:.45}[hidden]{display:none!important}
 .in{max-width:760px;margin:auto;padding:0 16px}
 header{background:var(--top);color:#fff;padding:22px 0}
-h1{font-size:28px;line-height:1.15;margin:0 0 18px;text-wrap:balance}#msg:empty{display:none}
+h1{font-size:28px;line-height:1.15;margin:0 0 18px;text-wrap:balance}#msg:empty{display:none}#ver{float:right;margin:4px 0 0 12px;font-size:14px;color:#c9d6f2}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 header .btn,header button{border-color:#ffffff80}header .main{background:var(--act);color:#101a30;border-color:var(--act)}
 #f{position:absolute;opacity:0;width:1px;height:1px}
@@ -33,7 +33,7 @@ li.ok .go{color:var(--mut);text-decoration:line-through}li small{color:var(--mut
 #code{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center}
 #num{font:600 24px/1.4 system-ui;font-variant-numeric:tabular-nums;margin:10px 0 0}
 </style></head><body>
-<header><div class="in"><h1>Toplu Barkod Oluşturma - Okutma</h1>
+<header><div class="in"><span id="ver">v1.8</span><h1>Toplu Barkod Oluşturma - Okutma</h1>
 <div class="two"><div><input id="f" type="file" accept="image/*" multiple><label class="btn" id="pick" for="f" style="width:100%">Fotoğraf seç</label></div><button class="main" id="start">Okutmaya başla</button></div>
 <p id="msg" role="status"></p></div></header>
 <main class="in"><div class="bar"><form id="add"><input type="text" id="t" inputmode="numeric" aria-label="Barkod numarası" placeholder="Numara yaz ya da yapıştır"><button>Ekle</button></form>
