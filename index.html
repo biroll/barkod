@@ -312,31 +312,68 @@ async function getWorker(){
   });
   return worker=w;
 }
-async function canvas(file){
-  const u=URL.createObjectURL(file),im=new Image();im.src=u;
-  try{await im.decode()}finally{URL.revokeObjectURL(u)}
-  const k=Math.min(1,2000/Math.max(im.naturalWidth,im.naturalHeight)),c=document.createElement('canvas');
-  c.width=im.naturalWidth*k;c.height=im.naturalHeight*k;c.getContext('2d').drawImage(im,0,0,c.width,c.height);return c;
+// Fotoğrafı farklı kesitlerle birkaç kez okur; satır konumlarını karşılaştırıp atlanan satırı yakalar
+async function load(file){const u=URL.createObjectURL(file),im=new Image();im.src=u;try{await im.decode()}finally{URL.revokeObjectURL(u)}return im}
+function cut(im,x,y,w,h,outW,boost){
+  const W=im.naturalWidth,H=im.naturalHeight,s=outW/(w*W),o=document.createElement('canvas');
+  o.width=Math.round(outW);o.height=Math.round(h*H*s);
+  const g=o.getContext('2d',{willReadFrequently:!!boost});g.drawImage(im,x*W,y*H,w*W,h*H,0,0,o.width,o.height);
+  if(boost){const d=g.getImageData(0,0,o.width,o.height),a=d.data;for(let i=0;i<a.length;i+=4){const v=((a[i]*.3+a[i+1]*.59+a[i+2]*.11)-128)*1.6+128;a[i]=a[i+1]=a[i+2]=v}g.putImageData(d,0,0)}
+  return o;
 }
-function crop(c){const o=document.createElement('canvas');const x=c.width*.12,w=c.width*.4,y=c.height*.25,h=c.height*.68;o.width=w*1.5;o.height=h*1.5;o.getContext('2d').drawImage(c,x,y,w,h,0,0,o.width,o.height);return o}
+async function readPhoto(w,file){
+  const im=await load(file),W=im.naturalWidth,H=im.naturalHeight,codes=[],parts=[],skus=[];
+  const pass=async(x,y,ww,h,outW,psm,boost)=>{
+    const c=cut(im,x,y,ww,h,outW,boost);
+    await w.setParameters({tessedit_pageseg_mode:psm});
+    const d=(await w.recognize(c,{},{text:true,blocks:true})).data;
+    for(const b of d.blocks||[])for(const p of b.paragraphs)for(const l of p.lines)for(const q of l.words){
+      const t=q.text,X=x+(q.bbox.x0+q.bbox.x1)/2/c.width*ww,Y=y+(q.bbox.y0+q.bbox.y1)/2/c.height*h;
+      const m=t.match(/(?<!\d)\d{13}(?!\d)/);
+      if(m&&valid(m[0]))codes.push({c:m[0],X,Y});
+      else if(/^M[\dA-Z]{6,}(-[\dA-Z]+)?$/.test(t))skus.push({X,Y});
+      else if(!/^M/.test(t)){const f=t.match(/\d{9,14}/);if(f&&!/^20\d\d[01]\d/.test(f[0]))parts.push({f:f[0],X,Y})}
+    }
+    c.width=c.height=0;
+  };
+  const big=Math.min(1,2000/Math.max(W,H))*W;
+  await pass(0,0,1,1,big,'6');await pass(0,0,1,1,big,'11');await pass(.05,.22,.6,.7,1500,'11');
+  for(const y of [.25,.45,.65])await pass(.12,y,.45,.28,1100,'11',true);
+  // Aynı satırdaki okumaları birleştir, çoğunluğu al
+  const near=.012,group=()=>{const r=[];for(const k of [...codes].sort((a,b)=>a.Y-b.Y)){const g=r.find(g=>Math.abs(g.Y-k.Y)<near);if(g){g.v[k.c]=(g.v[k.c]||0)+1}else r.push({Y:k.Y,X:k.X,v:{[k.c]:1}})}return r.map(g=>({Y:g.Y,X:g.X,c:Object.entries(g.v).sort((a,b)=>b[1]-a[1])[0][0]}))};
+  const med=a=>[...a].sort((x,y)=>x-y)[a.length>>1];
+  const missing=()=>{
+    const rows=group(),miss=[];
+    const mx=rows.length?med(rows.map(r=>r.X)):.35,free=Y=>!rows.some(r=>Math.abs(r.Y-Y)<near)&&!miss.some(r=>Math.abs(r.Y-Y)<near);
+    for(const p of [...parts].sort((a,b)=>b.f.length-a.f.length))if(Math.abs(p.X-mx)<.08&&free(p.Y))miss.push({Y:p.Y,X:mx,f:p.f});
+    const S=[];for(const s of skus.sort((a,b)=>a.Y-b.Y))if(!S.length||s.Y-S[S.length-1].Y>near)S.push(s);
+    const gaps=S.map(s=>Math.min(...rows.map(r=>r.Y-s.Y).filter(g=>g>near))).filter(g=>g<.15);
+    if(gaps.length){const g=med(gaps),end=Math.max(...rows.map(r=>r.Y),...S.map(s=>s.Y));
+      for(const s of S){const Y=s.Y+g;if(Y<end-near&&!rows.some(r=>r.Y>s.Y+near&&r.Y<Y+g*.6)&&!miss.some(r=>Math.abs(r.Y-Y)<g*.5))miss.push({Y,X:mx,f:''})}}
+    return miss;
+  };
+  // Eksik görünen satırlara yakından tekrar bak
+  for(const r of missing())for(const [h,outW,psm,b] of [[.05,1100,'11',false],[.05,1100,'6',true],[.035,800,'7',true],[.07,1500,'11',false]]){
+    if(group().some(k=>Math.abs(k.Y-r.Y)<near))break;
+    await pass(Math.max(0,r.X-.2),Math.max(0,r.Y-h/2),.38,h,outW,psm,b);
+  }
+  return{codes:group().map(r=>r.c),miss:missing()};
+}
 $('f').onchange=async()=>{
   const files=[...$('f').files];$('f').value='';if(!files.length)return;
-  $('f').disabled=true;const out=[];let total=0;
+  $('f').disabled=true;const out=[];let fresh=0,rows=0,bad=0;
   try{
     say('Okuyucu hazırlanıyor. İlk seferde biraz sürebilir.');const w=await getWorker();
     for(const [i,f] of files.entries()){
       say(`Fotoğraf ${i+1} / ${files.length} okunuyor`);
       try{
-        const c=await canvas(f),z=crop(c),found=new Map();
-        for(const [img,psm] of [[c,'6'],[c,'11'],[z,'6'],[z,'11']]){
-          await w.setParameters({tessedit_pageseg_mode:psm});
-          const t=(await w.recognize(img)).data.text;
-          for(const m of t.matchAll(/(?<!\d)\d{13}(?!\d)/g))if(valid(m[0])&&!found.has(m[0]))found.set(m[0],1);
-        }
-        total+=add(found.keys());out.push(`Fotoğraf ${i+1}: ${found.size} barkod`);
-      }catch(e){out.push(`Fotoğraf ${i+1}: açılamadı`)}
+        const r=await readPhoto(w,f),n=add(r.codes),k=r.codes.length;fresh+=n;rows+=k;
+        let t=`Fotoğraf ${i+1}: ${k} barkod`;if(k>n)t+=` (${k-n} tanesi listede vardı)`;
+        if(r.miss.length||!k){bad++;const f=r.miss.map(m=>m.f).filter(Boolean);t+=r.miss.length?`. DİKKAT: ${r.miss.length} satır okunamadı${f.length?`, okunan kısım: ${f.join(', ')}`:''}`:'. DİKKAT: tekrar çek'}
+        out.push(t);
+      }catch(e){bad++;out.push(`Fotoğraf ${i+1}: açılamadı`)}
     }
-    say(`${total} yeni barkod eklendi. Sayıları ekranla karşılaştır.\n${out.join('\n')}`);
+    say(`${rows} satır okundu, ${fresh} yeni barkod eklendi.${bad?` ${bad} fotoğrafı kontrol et: tekrar çek ya da numarayı elle ekle.`:''}\n${out.join('\n')}`);
   }catch(e){say(`Fotoğraf okuma açılamadı (${e.message||e}). Numarayı elle ekleyebilirsin.`)}
   $('f').disabled=false;
 };
