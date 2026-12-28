@@ -28,23 +28,18 @@ li .n{color:var(--mut);width:28px}li .go{flex:1;justify-content:flex-start;borde
 li{flex-wrap:wrap}li .bc{flex:0 0 calc(100% + 24px);margin:0 -12px 6px;padding:28px 0;background:#fff;border:0;border-radius:0;display:flex;justify-content:center}
 li.ok .bc{opacity:.25}
 li.ok .go{color:var(--mut);text-decoration:line-through}li small{color:var(--mut)}
-#rep{position:fixed;inset:0;overflow-y:auto;background:var(--bg);padding:12px 0 40px;z-index:8}.rtop{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}#rep h2{font-size:24px;margin:0}#rep h3{font-size:18px;margin:16px 0 6px}
-#sum{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:16px;color:var(--mut)}#sum b{display:block;font-size:28px;line-height:1.2;color:var(--ink)}#sum div:last-child{grid-column:1/-1}#rep ol{padding-bottom:8px}#rep li .go{flex:1;padding:6px 0}#rmsg{align-self:center}
 #scan{position:fixed;inset:0;background:#fff;color:#101a30;display:flex;flex-direction:column;padding:12px 8px 20px;z-index:9}
 #scan .top{display:flex;justify-content:space-between;align-items:center;padding:0 8px;font-size:18px}
 #scan button{border-color:#b9c2d3}#scan .two{padding:0 8px}#scan .next{background:var(--top);color:#fff}
 #code{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center}
 #num{font:600 24px/1.4 system-ui;font-variant-numeric:tabular-nums;margin:10px 0 0}
 </style></head><body>
-<header><div class="in"><span id="ver">v1.12</span><h1>Toplu Barkod Oluşturma - Okutma</h1>
+<header><div class="in"><span id="ver">v1.13</span><h1>Toplu Barkod Oluşturma - Okutma</h1>
 <div class="two"><div><input id="f" type="file" accept="image/*" multiple><label class="btn" id="pick" for="f" style="width:100%">Fotoğraf seç</label></div><button class="main" id="start">Okutmaya başla</button></div>
 <p id="msg" role="status"></p></div></header>
 <main class="in"><div class="bar"><form id="add"><input type="text" id="t" inputmode="numeric" aria-label="Barkod numarası" placeholder="Numara yaz ya da yapıştır"><button>Ekle</button></form>
-<label class="tur">Barkod türü <select id="type"><option value="gs1">EAN-128 (GS1-128)</option><option value="c128">Code 128 (sade 13 hane)</option><option value="ean13">EAN-13</option></select></label><button id="view" aria-pressed="true">Barkodları gizle</button><button id="day">Gün sonu</button><button id="copy">Tümünü kopyala</button><button id="reset">İşaretleri sıfırla</button><button id="clear">Listeyi temizle</button></div>
+<label class="tur">Barkod türü <select id="type"><option value="gs1">EAN-128 (GS1-128)</option><option value="c128">Code 128 (sade 13 hane)</option><option value="ean13">EAN-13</option></select></label><button id="view" aria-pressed="true">Barkodları gizle</button><button id="copy">Tümünü kopyala</button><button id="reset">İşaretleri sıfırla</button><button id="clear">Listeyi temizle</button></div>
 <ol id="list"></ol></main>
-<div id="rep" role="dialog" aria-modal="true" aria-label="Gün sonu" hidden><div class="in"><div class="rtop"><h2>Gün sonu</h2><button id="rclose">Kapat</button></div>
-<label class="tur">Gün <select id="dsel"></select></label><div id="sum"></div>
-<div class="bar"><button id="rcopy">Raporu kopyala</button><button id="rshare">Paylaş</button><span id="rmsg" role="status"></span></div><div id="rlist"></div></div></div>
 <div id="scan" role="dialog" aria-modal="true" aria-label="Barkod okutma" hidden><div class="top"><span id="pos"></span><button id="close">Kapat</button></div>
 <div id="code"></div><div class="two"><button id="prev">Geri</button><button class="next" id="next">Okundu, sonraki</button></div></div>
 <script>/*! For license information please see tesseract.min.js.LICENSE.txt */
@@ -266,41 +261,12 @@ const W='212222 222122 222221 121223 121322 131222 122213 122312 132212 221213 2
 function c128(v){const sum=v.reduce((s,x,i)=>s+x*(i||1),0)%103;return[...v,sum].map(x=>W[x]).concat('2331112').join('').replace(/./g,(n,i)=>(i%2?'0':'1').repeat(n))}
 const pairs=s=>s.match(/\d\d/g).map(Number);
 const TYPES={c128:c=>c128([105,...pairs(c.slice(0,12)),100,+c[12]+16]),gs1:c=>c128([105,102,...pairs('010'+c)]),ean13:bits};
+try{localStorage.removeItem(KEY+'-gun')}catch{} // v1.12'deki gün kaydını sil
 let type='gs1';try{const t=localStorage.getItem(KEY+'-tur');if(TYPES[t])type=t}catch{}
 function svg(c,max=5,tall=230){
   const s=TYPES[type](c),n=s.length+22,m=Math.max(1,Math.min(max,Math.floor((innerWidth-16)/n))),h=Math.min(tall,innerHeight*.35);
   const r=[...s.matchAll(/1+/g)].map(b=>`<rect x="${(b.index+11)*m}" width="${b[0].length*m}" height="${h}"/>`).join('');
   return `<svg width="${n*m}" height="${h}" shape-rendering="crispEdges" role="img" aria-label="Barkod ${c}"><rect width="100%" height="100%" fill="#fff"/>${r}</svg>`;
-}
-// Gün kaydı: her satır {i:kimlik, c:barkod, a:eklenme, o:okutma zamanı}. Telefonda 30 gün durur
-const pad=n=>String(n).padStart(2,'0'),dayKey=(d=new Date())=>`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
-const hour=t=>{const d=new Date(t);return`${pad(d.getHours())}:${pad(d.getMinutes())}`},dayName=k=>k.split('-').reverse().join('.');
-let days={},seq=0;
-try{const s=JSON.parse(localStorage.getItem(KEY+'-gun'));if(s&&typeof s==='object'&&!Array.isArray(s))days=s}catch{}
-const today=()=>days[dayKey()]??=[];
-function saveDays(){for(const k of Object.keys(days).sort().slice(0,-30))delete days[k];try{localStorage.setItem(KEY+'-gun',JSON.stringify(days))}catch{}}
-const newId=()=>Date.now().toString(36)+(seq++).toString(36);
-function logAdd(x){x.id=newId();today().push({i:x.id,c:x.c,a:Date.now(),o:0})}
-function mark(x,ok){
-  x.ok=ok;let r=today().find(r=>r.i===x.id);
-  if(ok){if(!r)today().push(r={i:x.id,c:x.c,a:Date.now(),o:0});if(!r.o)r.o=Date.now()}else if(r)r.o=0;
-  saveDays();
-}
-function logDrop(x){const d=today(),i=d.findIndex(r=>r.i===x.id&&!r.o);if(i>=0){d.splice(i,1);saveDays()}}
-for(const x of items)if(!x.id){if(x.ok)x.id=newId();else logAdd(x)}
-saveDays();
-function split(k){const d=days[k]||[];return{ok:d.filter(r=>r.o).sort((a,b)=>a.o-b.o),no:d.filter(r=>!r.o)}}
-function reportText(k){
-  const{ok,no}=split(k),t=[`Gün sonu ${dayName(k)}`,`Okutulan: ${ok.length}`,`Okutulmayan: ${no.length}`];
-  if(ok.length)t.push(`Saat: ${hour(ok[0].o)} - ${hour(ok.at(-1).o)}`);
-  if(no.length)t.push('','Okutulmayanlar:',...no.map(r=>r.c));
-  if(ok.length)t.push('','Okutulanlar:',...ok.map(r=>`${hour(r.o)}  ${r.c}`));
-  return t.join('\n');
-}
-function report(k){
-  const{ok,no}=split(k),row=(r,t)=>`<li><span class="go">${r.c}</span><small>${t}</small></li>`;
-  $('sum').innerHTML=`<div><b>${ok.length}</b>okutuldu</div><div><b>${no.length}</b>okutulmadı</div><div><b>${ok.length?hour(ok[0].o)+' - '+hour(ok.at(-1).o):'-'}</b>ilk ve son okutma</div>`;
-  $('rlist').innerHTML=(no.length?'<h3>Okutulmayanlar</h3><ol>'+no.map(r=>row(r,'')).join('')+'</ol>':'')+(ok.length?'<h3>Okutulanlar</h3><ol>'+ok.map(r=>row(r,hour(r.o))).join('')+'</ol>':'')||'<p>Bu gün için kayıt yok.</p>';
 }
 function draw(){
   try{localStorage.setItem(KEY,JSON.stringify(items))}catch{}
@@ -329,26 +295,16 @@ function refresh(){
 let lock=null;
 function open(i){cur=i;$('scan').hidden=false;show();$('next').focus();navigator.wakeLock?.request('screen').then(l=>{lock=l;if($('scan').hidden)l.release()}).catch(()=>{})}
 function close(){waiting=false;$('scan').hidden=true;lock?.release().catch(()=>{});lock=null;draw()}
-function add(codes){const have=new Set(items.map(x=>x.c));let n=0;for(const c of codes)if(!have.has(c)){have.add(c);const x={c,ok:false};logAdd(x);items.push(x);n++}if(n){saveDays();undo=null;$('clear').textContent='Listeyi temizle'}draw();if(n)refresh();return n}
+function add(codes){const have=new Set(items.map(x=>x.c));let n=0;for(const c of codes)if(!have.has(c)){have.add(c);items.push({c,ok:false});n++}if(n){undo=null;$('clear').textContent='Listeyi temizle'}draw();if(n)refresh();return n}
 $('start').onclick=()=>{let i=items.findIndex(x=>!x.ok);if(i<0){items.forEach(x=>x.ok=false);i=0}open(i)};
-$('next').onclick=()=>{mark(items[cur],true);draw();if(cur<items.length-1){cur++;show()}else if(busy){waiting=true;show()}else{close();const l=items.filter(x=>!x.ok).length;const m=$('msg').textContent;say((l?`${l} barkod okutulmadı.`:'Hepsi okutuldu.')+(/DİKKAT|açılamadı/.test(m)?'\n'+m:''))}};
+$('next').onclick=()=>{items[cur].ok=true;draw();if(cur<items.length-1){cur++;show()}else if(busy){waiting=true;show()}else{close();const l=items.filter(x=>!x.ok).length;const m=$('msg').textContent;say((l?`${l} barkod okutulmadı.`:'Hepsi okutuldu.')+(/DİKKAT|açılamadı/.test(m)?'\n'+m:''))}};
 $('prev').onclick=()=>{if(waiting){waiting=false;show()}else if(cur){cur--;show()}};
-$('day').onclick=()=>{
-  today();const ks=Object.keys(days).filter(k=>days[k].length||k===dayKey()).sort().reverse();
-  $('dsel').innerHTML=ks.map(k=>`<option value="${k}">${k===dayKey()?'Bugün, ':''}${dayName(k)}</option>`).join('');
-  $('rmsg').textContent='';report(ks[0]);$('rep').hidden=false;$('rclose').focus();
-};
-$('dsel').onchange=()=>{$('rmsg').textContent='';report($('dsel').value)};
-$('rclose').onclick=()=>{$('rep').hidden=true};
-$('rcopy').onclick=async()=>{try{await navigator.clipboard.writeText(reportText($('dsel').value));$('rmsg').textContent='Rapor kopyalandı.'}catch{$('rmsg').textContent='Kopyalanamadı.'}};
-$('rshare').hidden=!navigator.share||top!==self;
-$('rshare').onclick=()=>navigator.share({text:reportText($('dsel').value)}).catch(()=>{});
 $('close').onclick=close;
 // Hızlı dokununca iPhone ekranı büyütmesin
 $('scan').addEventListener('dblclick',e=>e.preventDefault());
-addEventListener('keydown',e=>{if(e.key!=='Escape')return;if(!$('scan').hidden)close();else $('rep').hidden=true});
+addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('scan').hidden)close()});
 addEventListener('resize',()=>{if(!$('scan').hidden)show();else if(all)draw()});
-$('list').onclick=e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.k){const x=items[+b.dataset.k];mark(x,!x.ok);draw()}else if(b.dataset.d){logDrop(items.splice(+b.dataset.d,1)[0]);draw()}else open(+b.dataset.i)};
+$('list').onclick=e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.k){const x=items[+b.dataset.k];x.ok=!x.ok;draw()}else if(b.dataset.d){items.splice(+b.dataset.d,1);draw()}else open(+b.dataset.i)};
 $('type').value=type;$('type').onchange=()=>{type=$('type').value;try{localStorage.setItem(KEY+'-tur',type)}catch{}draw()};
 $('view').onclick=()=>{all=!all;try{localStorage.setItem(KEY+'-hepsi',all?'1':'0')}catch{}draw()};
 $('reset').onclick=()=>{items.forEach(x=>x.ok=false);draw()};
