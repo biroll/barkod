@@ -33,11 +33,11 @@ li.ok .go{color:var(--mut);text-decoration:line-through}li small{color:var(--mut
 #code{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center}
 #num{font:600 24px/1.4 system-ui;font-variant-numeric:tabular-nums;margin:10px 0 0}
 </style></head><body>
-<header><div class="in"><span id="ver">v1.9</span><h1>Toplu Barkod Oluşturma - Okutma</h1>
+<header><div class="in"><span id="ver">v1.10</span><h1>Toplu Barkod Oluşturma - Okutma</h1>
 <div class="two"><div><input id="f" type="file" accept="image/*" multiple><label class="btn" id="pick" for="f" style="width:100%">Fotoğraf seç</label></div><button class="main" id="start">Okutmaya başla</button></div>
 <p id="msg" role="status"></p></div></header>
 <main class="in"><div class="bar"><form id="add"><input type="text" id="t" inputmode="numeric" aria-label="Barkod numarası" placeholder="Numara yaz ya da yapıştır"><button>Ekle</button></form>
-<label class="tur">Barkod türü <select id="type"><option value="c128">Code 128 (13 hane)</option><option value="gs1">GS1-128, (01) önekli</option><option value="ean13">EAN-13</option></select></label><button id="view" aria-pressed="true">Barkodları gizle</button><button id="copy">Tümünü kopyala</button><button id="reset">İşaretleri sıfırla</button><button id="clear">Listeyi temizle</button></div>
+<label class="tur">Barkod türü <select id="type"><option value="gs1">EAN-128 (GS1-128)</option><option value="c128">Code 128 (sade 13 hane)</option><option value="ean13">EAN-13</option></select></label><button id="view" aria-pressed="true">Barkodları gizle</button><button id="copy">Tümünü kopyala</button><button id="reset">İşaretleri sıfırla</button><button id="clear">Listeyi temizle</button></div>
 <ol id="list"></ol></main>
 <div id="scan" role="dialog" aria-modal="true" aria-label="Barkod okutma" hidden><div class="top"><span id="pos"></span><button id="close">Kapat</button></div>
 <div id="code"></div><div class="two"><button id="prev">Geri</button><button class="next" id="next">Okundu, sonraki</button></div></div>
@@ -260,7 +260,7 @@ const W='212222 222122 222221 121223 121322 131222 122213 122312 132212 221213 2
 function c128(v){const sum=v.reduce((s,x,i)=>s+x*(i||1),0)%103;return[...v,sum].map(x=>W[x]).concat('2331112').join('').replace(/./g,(n,i)=>(i%2?'0':'1').repeat(n))}
 const pairs=s=>s.match(/\d\d/g).map(Number);
 const TYPES={c128:c=>c128([105,...pairs(c.slice(0,12)),100,+c[12]+16]),gs1:c=>c128([105,102,...pairs('010'+c)]),ean13:bits};
-let type='c128';try{const t=localStorage.getItem(KEY+'-tur');if(TYPES[t])type=t}catch{}
+let type='gs1';try{const t=localStorage.getItem(KEY+'-tur');if(TYPES[t])type=t}catch{}
 function svg(c,max=5,tall=230){
   const s=TYPES[type](c),n=s.length+22,m=Math.max(1,Math.min(max,Math.floor((innerWidth-16)/n))),h=Math.min(tall,innerHeight*.35);
   const r=[...s.matchAll(/1+/g)].map(b=>`<rect x="${(b.index+11)*m}" width="${b[0].length*m}" height="${h}"/>`).join('');
