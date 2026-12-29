@@ -34,7 +34,7 @@ li.ok .go{color:var(--mut);text-decoration:line-through}li small{color:var(--mut
 #code{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center}
 #num{font:600 24px/1.4 system-ui;font-variant-numeric:tabular-nums;margin:10px 0 0}
 </style></head><body>
-<header><div class="in"><span id="ver">v1.14</span><h1>Toplu Barkod Oluşturma - Okutma</h1>
+<header><div class="in"><span id="ver">v1.15</span><h1>Toplu Barkod Oluşturma - Okutma</h1>
 <div class="two"><div><input id="f" type="file" accept="image/*" multiple><label class="btn" id="pick" for="f" style="width:100%">Fotoğraf seç</label></div><button class="main" id="start">Okutmaya başla</button></div>
 <p id="msg" role="status"></p></div></header>
 <main class="in"><div class="bar"><form id="add"><input type="text" id="t" inputmode="numeric" aria-label="Barkod numarası" placeholder="Numara yaz ya da yapıştır"><button>Ekle</button></form>
@@ -330,14 +330,32 @@ async function makeWorker(){
 // Fotoğrafı farklı kesitlerle birkaç kez okur; satır konumlarını karşılaştırıp atlanan satırı yakalar
 async function load(file){const u=URL.createObjectURL(file),im=new Image();im.src=u;try{await im.decode()}finally{URL.revokeObjectURL(u)}return im}
 function cut(im,x,y,w,h,outW,boost){
-  const W=im.naturalWidth,H=im.naturalHeight,s=outW/(w*W),o=document.createElement('canvas');
+  const W=im.naturalWidth||im.width,H=im.naturalHeight||im.height,s=outW/(w*W),o=document.createElement('canvas');
   o.width=Math.round(outW);o.height=Math.round(h*H*s);
   const g=o.getContext('2d',{willReadFrequently:!!boost});g.drawImage(im,x*W,y*H,w*W,h*H,0,0,o.width,o.height);
   if(boost){const d=g.getImageData(0,0,o.width,o.height),a=d.data;for(let i=0;i<a.length;i+=4){const v=((a[i]*.3+a[i+1]*.59+a[i+2]*.11)-128)*1.6+128;a[i]=a[i+1]=a[i+2]=v}g.putImageData(d,0,0)}
   return o;
 }
+// Tablonun yatay çizgilerinden fotoğrafın kaç derece eğik olduğunu bulur
+function tiltOf(im){
+  const c=cut(im,.2,.35,.6,.5,320),w=c.width,h=c.height,a=c.getContext('2d').getImageData(0,0,w,h).data,P=[];
+  const L=(x,y)=>{const i=(y*w+x)*4;return a[i]*.3+a[i+1]*.59+a[i+2]*.11};
+  for(let y=1;y<h-1;y++)for(let x=1;x<w-1;x+=2){const v=Math.abs(L(x,y+1)-L(x,y-1));if(v>8)P.push(x-w/2,y,Math.min(v,60))}
+  const score=d=>{const t=Math.tan(d*Math.PI/180),b=new Float64Array(h*2);for(let i=0;i<P.length;i+=3)b[Math.round(P[i+1]-P[i]*t+h/2)]+=P[i+2];let s=0;for(const v of b)s+=v*v;return s};
+  let best=0,top=score(0);
+  for(let d=-15;d<=15;d++){const s=score(d);if(s>top){top=s;best=d}}
+  for(const e of [-.75,-.5,-.25,.25,.5,.75]){const s=score(Math.round(best)+e);if(s>top){top=s;best=Math.round(best)+e}}
+  return best;
+}
+// Eğik fotoğrafı düzeltilmiş kopyaya çevirir
+function turn(im,deg){
+  const k=Math.min(1,2600/Math.max(im.naturalWidth,im.naturalHeight)),o=document.createElement('canvas');
+  o.width=Math.round(im.naturalWidth*k);o.height=Math.round(im.naturalHeight*k);
+  const g=o.getContext('2d');g.fillStyle='#888';g.fillRect(0,0,o.width,o.height);
+  g.translate(o.width/2,o.height/2);g.rotate(-deg*Math.PI/180);g.drawImage(im,-o.width/2,-o.height/2,o.width,o.height);return o;
+}
 async function readPhoto(w,file){
-  const im=await load(file),W=im.naturalWidth,H=im.naturalHeight,codes=[],parts=[],skus=[];
+  let im=await load(file);const deg=tiltOf(im),W=im.naturalWidth,H=im.naturalHeight,codes=[],parts=[],skus=[];
   const pass=async(x,y,ww,h,outW,psm,boost)=>{
     const c=cut(im,x,y,ww,h,outW,boost);
     await w.setParameters({tessedit_pageseg_mode:psm});
@@ -368,6 +386,7 @@ async function readPhoto(w,file){
       for(const s of S){const Y=s.Y+g;if(Y<end-near&&!rows.some(r=>r.Y>s.Y+near&&r.Y<Y+g*.6)&&!miss.some(r=>Math.abs(r.Y-Y)<g*.5))miss.push({Y,X:mx,f:''})}}
     return miss;
   };
+  if(Math.abs(deg)>=1)im=turn(im,deg);
   // Önce iki küçük okuma. İkisi aynı barkodları bulduysa ve eksik satır görünmüyorsa ayrıntılı okumaya gerek yok
   await pass(.08,.3,.44,.7,600,'11',true);
   await pass(.05,.27,.68,.73,1000,'11',true);
@@ -399,6 +418,7 @@ async function readPhoto(w,file){
     if(group().some(k=>Math.abs(k.Y-r.Y)<near))break;
     await pass(Math.max(0,r.X-.2),Math.max(0,r.Y-h/2),.38,h,outW,psm,b);
   }
+  if(im.getContext)im.width=im.height=0;
   return{codes:group().map(r=>r.c),miss:missing()};
 }
 // Fotoğraflar seçilirken okuyucuyu hazırla
